@@ -13,6 +13,7 @@ from app.config import BASE_DIR, settings
 from app.models import init_db
 from app.routers.auth import router as auth_router
 from app.routers.leads import router as leads_router
+from app.routers.webhook import router as webhook_router
 from app.websocket import manager
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 app.include_router(leads_router)
 app.include_router(auth_router)
+app.include_router(webhook_router)
 
 
 @app.get("/health", tags=["system"])
