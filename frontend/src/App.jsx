@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Activity,
+  FlaskConical,
+  LayoutDashboard,
+  PhoneCall,
+  Plus,
+  Users,
+} from 'lucide-react'
 import AdminDashboard from './components/AdminDashboard.jsx'
-import CallActivityFeed from './components/CallActivityFeed.jsx'
 import CreateLeadModal from './components/CreateLeadModal.jsx'
-import DashboardLayout from './components/DashboardLayout.jsx'
 import IncomingCallPopup from './components/IncomingCallPopup.jsx'
 import LeadDetailDrawer from './components/LeadDetailDrawer.jsx'
-import LeadsTable from './components/LeadsTable.jsx'
 import LoginPage from './components/LoginPage.jsx'
-import TestCallSimulator from './components/TestCallSimulator.jsx'
+import RepDashboard from './components/RepDashboard.jsx'
+import SidebarLayout from './components/SidebarLayout.jsx'
 import { apiRequest, WS_CALLS_URL } from './lib/config.js'
 
 const SESSION_STORAGE_KEY = 'callpulse_auth_session'
@@ -23,6 +29,10 @@ function loadSavedSession() {
 
 export default function App() {
   const [session, setSession] = useState(loadSavedSession)
+  const [activeTab, setActiveTab] = useState(() => {
+    const saved = loadSavedSession()
+    return (saved?.role || '').toLowerCase() === 'admin' ? 'overview' : 'dashboard'
+  })
   const [wsStatus, setWsStatus] = useState('disconnected')
   const [stats, setStats] = useState(null)
   const [leads, setLeads] = useState([])
@@ -45,14 +55,27 @@ export default function App() {
   const isAdmin = (session?.role || '').toLowerCase() === 'admin'
   const currentRepName = session?.rep_name || session?.name || 'Sales Rep'
 
+  const resetFilters = useCallback(() => {
+    setPipelineFilter('All')
+    setSearchQuery('')
+  }, [])
+
   const fetchStats = useCallback(async () => {
+    if (!session) return
     try {
-      const data = await apiRequest('/api/stats')
+      const params = new URLSearchParams()
+      if (isAdmin) {
+        params.set('role', 'admin')
+      } else {
+        params.set('role', 'rep')
+        params.set('assigned_rep', currentRepName)
+      }
+      const data = await apiRequest(`/api/stats?${params.toString()}`)
       setStats(data)
     } catch {
       // Retain previous stats when backend temporarily unreachable
     }
-  }, [])
+  }, [session, isAdmin, currentRepName])
 
   const fetchReps = useCallback(async () => {
     try {
@@ -64,18 +87,20 @@ export default function App() {
   }, [])
 
   const fetchCalls = useCallback(async () => {
+    if (!session) return
     try {
       const query = !isAdmin && currentRepName
-        ? `/api/calls?rep=${encodeURIComponent(currentRepName)}&limit=30`
-        : '/api/calls?limit=40'
+        ? `/api/calls?rep=${encodeURIComponent(currentRepName)}&limit=50`
+        : '/api/calls?limit=60'
       const data = await apiRequest(query)
       setCalls(Array.isArray(data.items) ? data.items : [])
     } catch {
       setCalls([])
     }
-  }, [isAdmin, currentRepName])
+  }, [session, isAdmin, currentRepName])
 
   const fetchLeads = useCallback(async () => {
+    if (!session) return
     setLeadsLoading(true)
     try {
       const params = new URLSearchParams()
@@ -93,7 +118,7 @@ export default function App() {
     } finally {
       setLeadsLoading(false)
     }
-  }, [pipelineFilter, searchQuery])
+  }, [session, pipelineFilter, searchQuery])
 
   const refreshAll = useCallback(() => {
     fetchStats()
@@ -103,6 +128,12 @@ export default function App() {
   }, [fetchStats, fetchReps, fetchCalls, fetchLeads])
 
   const handleLoginSuccess = (authPayload) => {
+    // Fix filter persistence bug: always start fresh on login / account switch
+    resetFilters()
+    setActiveCallEvent(null)
+    setSelectedLeadId(null)
+    setCreateModalOpen(false)
+    setActiveTab((authPayload?.role || '').toLowerCase() === 'admin' ? 'overview' : 'dashboard')
     setSession(authPayload)
     try {
       window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authPayload))
@@ -112,7 +143,11 @@ export default function App() {
   }
 
   const handleLogout = () => {
+    resetFilters()
     setSession(null)
+    setStats(null)
+    setLeads([])
+    setCalls([])
     setActiveCallEvent(null)
     setSelectedLeadId(null)
     setCreateModalOpen(false)
@@ -154,13 +189,14 @@ export default function App() {
         body: JSON.stringify({ assigned_rep: newRepName || null }),
       })
       fetchLeads()
+      fetchStats()
     } catch {
       // Keep UI unchanged on failure
     }
   }
 
   // Filter leads for Sales Rep view (assigned to this rep + fallback calls handled by them)
-  const visibleLeads = useMemo(() => {
+  const visibleRepLeads = useMemo(() => {
     if (isAdmin) return leads
     const fallbackLeadIds = new Set(
       calls.filter((c) => c.is_fallback).map((c) => c.lead_id),
@@ -184,7 +220,7 @@ export default function App() {
     if (!session) return undefined
     const timer = window.setTimeout(() => {
       fetchLeads()
-    }, 180)
+    }, 150)
     return () => window.clearTimeout(timer)
   }, [session, fetchLeads])
 
@@ -234,7 +270,6 @@ export default function App() {
             if (typeof payload.latency_ms === 'number') {
               setLastLatencyMs(payload.latency_ms)
             }
-            // Route live pop-up to the targeted rep (or if unassigned/new caller)
             if (
               !isAdmin &&
               (!payload.routed_to ||
@@ -300,37 +335,121 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />
   }
 
+  const adminNavItems = [
+    {
+      id: 'overview',
+      label: 'Overview',
+      title: 'Team Overview',
+      subtitle: 'Company-wide KPIs, live rep availability, and recent call activity',
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'leads',
+      label: 'Leads Directory',
+      title: 'Leads Directory',
+      subtitle: 'All enquiries across Webinar, Seminar, Meta Ads, and College Data',
+      icon: Users,
+      badge: stats?.total_leads,
+    },
+    {
+      id: 'activity',
+      label: 'Call Activity',
+      title: 'Team Call Activity',
+      subtitle: 'Filterable log of incoming, outgoing, fallback, and completed calls',
+      icon: Activity,
+      badge: calls.length,
+    },
+    {
+      id: 'team',
+      label: 'Sales Team',
+      title: 'Sales Team Roster',
+      subtitle: 'Live availability and workload across all sales representatives',
+      icon: PhoneCall,
+      badge: reps.length,
+    },
+  ]
+
+  const repNavItems = [
+    {
+      id: 'dashboard',
+      label: 'My Dashboard',
+      title: `My Dashboard — ${currentRepName}`,
+      subtitle: 'Personal call KPIs, live availability, and recent activity',
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'leads',
+      label: 'My Leads',
+      title: 'My Assigned Leads',
+      subtitle: 'Enquiries assigned to you plus fallback-routed callers',
+      icon: Users,
+      badge: visibleRepLeads.length,
+    },
+    {
+      id: 'calls',
+      label: 'Call History',
+      title: 'My Call History',
+      subtitle: 'Calls you answered, rejected, made, or received via fallback',
+      icon: Activity,
+      badge: calls.length,
+    },
+    {
+      id: 'simulator',
+      label: 'Test Simulator',
+      title: 'Test Call Simulator (Demo Only)',
+      subtitle: 'Trigger simulated incoming calls to test live screen-pop & fallback',
+      icon: FlaskConical,
+    },
+  ]
+
   const isAvailable = session.availability !== 'on_leave'
-  const repAvailabilityToggle = !isAdmin ? (
+  const repAvailabilityControl = !isAdmin ? (
     <button
       type="button"
       disabled={availabilityBusy}
       onClick={handleToggleAvailability}
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
+      className={`w-full flex items-center justify-between rounded-lg border px-3 py-1.5 text-[11px] font-medium transition disabled:opacity-60 ${
         isAvailable
           ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
           : 'border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
       }`}
     >
-      <span
-        className={`h-2 w-2 rounded-full ${isAvailable ? 'bg-emerald-400' : 'bg-rose-400'}`}
-      />
-      <span>{isAvailable ? 'Available' : 'On Leave'}</span>
+      <span className="flex items-center gap-2">
+        <span className={`h-2 w-2 rounded-full ${isAvailable ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+        <span>Status: {isAvailable ? 'Available' : 'On Leave'}</span>
+      </span>
+      <span className="text-[10px] opacity-75">Toggle</span>
+    </button>
+  ) : null
+
+  const headerActions = isAdmin ? (
+    <button
+      type="button"
+      onClick={() => setCreateModalOpen(true)}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-[0_0_18px_rgba(99,102,241,0.22)]"
+    >
+      <Plus className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">Create Lead</span>
     </button>
   ) : null
 
   return (
-    <DashboardLayout
+    <SidebarLayout
       user={session}
+      navItems={isAdmin ? adminNavItems : repNavItems}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
       wsStatus={wsStatus}
-      stats={stats}
-      lastLatencyMs={lastLatencyMs}
-      headerControls={repAvailabilityToggle}
+      availabilityControl={repAvailabilityControl}
+      headerActions={headerActions}
       onLogout={handleLogout}
     >
       {isAdmin ? (
         <>
           <AdminDashboard
+            activeTab={activeTab}
+            stats={stats}
+            lastLatencyMs={lastLatencyMs}
             reps={reps}
             leads={leads}
             calls={calls}
@@ -357,10 +476,24 @@ export default function App() {
         </>
       ) : (
         <>
-          <TestCallSimulator
-            currentRep={currentRepName}
-            leads={leads}
-            defaultOpen={false}
+          <RepDashboard
+            activeTab={activeTab}
+            currentRepName={currentRepName}
+            availability={session.availability}
+            availabilityBusy={availabilityBusy}
+            onToggleAvailability={handleToggleAvailability}
+            stats={stats}
+            lastLatencyMs={lastLatencyMs}
+            leads={visibleRepLeads}
+            allLeads={leads}
+            calls={calls}
+            leadsLoading={leadsLoading}
+            pipelineFilter={pipelineFilter}
+            searchQuery={searchQuery}
+            onPipelineChange={setPipelineFilter}
+            onSearchChange={setSearchQuery}
+            onRefresh={refreshAll}
+            onSelectLead={(id) => setSelectedLeadId(id)}
             onSimulated={(response) => {
               if (typeof response.latency_ms === 'number') {
                 setLastLatencyMs(response.latency_ms)
@@ -373,26 +506,6 @@ export default function App() {
               }
               refreshAll()
             }}
-          />
-
-          <LeadsTable
-            leads={visibleLeads}
-            loading={leadsLoading}
-            pipelineFilter={pipelineFilter}
-            searchQuery={searchQuery}
-            onPipelineChange={setPipelineFilter}
-            onSearchChange={setSearchQuery}
-            onRefresh={refreshAll}
-            onSelectLead={(id) => setSelectedLeadId(id)}
-            title={`My Assigned Leads (${currentRepName})`}
-            subtitle="Includes your assigned enquiries plus any fallback calls routed to you."
-          />
-
-          <CallActivityFeed
-            calls={calls}
-            title="My Call Activity Feed"
-            subtitle="Live log of calls answered, rejected, routed, or completed by you."
-            onSelectLead={(id) => setSelectedLeadId(id)}
           />
 
           <IncomingCallPopup
@@ -419,6 +532,6 @@ export default function App() {
         leadId={selectedLeadId}
         onClose={() => setSelectedLeadId(null)}
       />
-    </DashboardLayout>
+    </SidebarLayout>
   )
 }
