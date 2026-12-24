@@ -3,7 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import BASE_DIR, settings
 from app.models import init_db
+from app.websocket import manager
 
 logger = logging.getLogger(__name__)
 
@@ -72,3 +73,31 @@ async def health_check() -> dict[str, str]:
         "environment": settings.app_env,
         "version": app.version,
     }
+
+
+@app.websocket("/ws/calls")
+async def websocket_calls(websocket: WebSocket) -> None:
+    """Real-time WebSocket stream for incoming call alerts with ping/pong keepalive."""
+    await manager.connect(websocket)
+    await manager.send_personal_json(
+        websocket,
+        {
+            "event": "CONNECTED",
+            "status": "ok",
+            "active_clients": manager.active_count,
+        },
+    )
+    try:
+        while True:
+            message = await websocket.receive_text()
+            normalized = message.strip().lower()
+            if normalized == "ping":
+                await websocket.send_text("pong")
+            elif normalized.startswith("{"):
+                # Lightweight JSON ping/pong keepalive without heavy parsing overhead
+                if '"ping"' in normalized:
+                    await manager.send_personal_json(websocket, {"event": "pong"})
+    except WebSocketDisconnect:
+        await manager.disconnect(websocket)
+    except Exception:
+        await manager.disconnect(websocket)
