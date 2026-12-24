@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import BASE_DIR, settings
 from app.models import init_db
+from app.routers.auth import router as auth_router
 from app.routers.leads import router as leads_router
 from app.websocket import manager
 
@@ -65,6 +66,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 app.include_router(leads_router)
+app.include_router(auth_router)
 
 
 @app.get("/health", tags=["system"])

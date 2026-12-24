@@ -2,13 +2,15 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import CallLog, Lead
+from app.schemas import CallLogCreate, LeadCreate
 from app.services.lookup import serialize_call_log
+from app.utils.phone import normalize_indian_phone
 from app.websocket import manager
 
 router = APIRouter(prefix="/api", tags=["leads"])
@@ -188,3 +190,81 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
         "by_status": {row.status: int(row.count) for row in status_rows},
         "active_ws_clients": manager.active_count,
     }
+
+
+@router.post("/leads", status_code=status.HTTP_201_CREATED)
+def create_lead(payload: LeadCreate, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Create a new lead with normalized Indian phone number."""
+    try:
+        normalized_phone = normalize_indian_phone(payload.phone_number)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    existing = db.execute(
+        select(Lead).where(Lead.phone_number == normalized_phone)
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Lead with phone number {normalized_phone} already exists.",
+        )
+
+    lead = Lead(
+        phone_number=normalized_phone,
+        name=payload.name.strip(),
+        location=payload.location,
+        father_name=payload.father_name,
+        mother_name=payload.mother_name,
+        pipeline=payload.pipeline,
+        pipeline_notes=payload.pipeline_notes,
+        assigned_rep=payload.assigned_rep,
+        status=payload.status,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+
+    return {
+        "id": lead.id,
+        "phone_number": lead.phone_number,
+        "name": lead.name,
+        "location": lead.location,
+        "father_name": lead.father_name,
+        "mother_name": lead.mother_name,
+        "pipeline": lead.pipeline,
+        "pipeline_notes": lead.pipeline_notes,
+        "assigned_rep": lead.assigned_rep,
+        "status": lead.status,
+        "created_at": lead.created_at.isoformat() if lead.created_at else None,
+        "incoming_count": 0,
+        "outgoing_count": 0,
+        "total_calls": 0,
+    }
+
+
+@router.post("/calls", status_code=status.HTTP_201_CREATED)
+def create_call_log(payload: CallLogCreate, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Log an incoming or outgoing call against an existing lead."""
+    lead = db.execute(select(Lead).where(Lead.id == payload.lead_id)).scalar_one_or_none()
+    if lead is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Lead {payload.lead_id} not found.",
+        )
+
+    call_log = CallLog(
+        lead_id=lead.id,
+        direction=payload.direction,
+        handled_by=payload.handled_by.strip(),
+        duration_sec=payload.duration_sec,
+        summary=payload.summary,
+        status=payload.status,
+    )
+    if payload.called_at is not None:
+        call_log.called_at = payload.called_at
+
+    db.add(call_log)
+    db.commit()
+    db.refresh(call_log)
+
+    return serialize_call_log(call_log)
