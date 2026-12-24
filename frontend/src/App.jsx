@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  CheckCircle2,
   FlaskConical,
   LayoutDashboard,
   PhoneCall,
   Plus,
   Users,
 } from 'lucide-react'
+import AddSalesRepModal from './components/AddSalesRepModal.jsx'
 import AdminDashboard from './components/AdminDashboard.jsx'
 import CreateLeadModal from './components/CreateLeadModal.jsx'
 import IncomingCallPopup from './components/IncomingCallPopup.jsx'
@@ -44,6 +46,8 @@ export default function App() {
   const [activeCallEvent, setActiveCallEvent] = useState(null)
   const [selectedLeadId, setSelectedLeadId] = useState(null)
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [addRepModalOpen, setAddRepModalOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
   const [lastLatencyMs, setLastLatencyMs] = useState(null)
   const [availabilityBusy, setAvailabilityBusy] = useState(false)
 
@@ -151,6 +155,8 @@ export default function App() {
     setActiveCallEvent(null)
     setSelectedLeadId(null)
     setCreateModalOpen(false)
+    setAddRepModalOpen(false)
+    setToastMessage('')
     try {
       window.localStorage.removeItem(SESSION_STORAGE_KEY)
     } catch {
@@ -460,7 +466,7 @@ export default function App() {
             onSearchChange={setSearchQuery}
             onRefresh={refreshAll}
             onSelectLead={(id) => setSelectedLeadId(id)}
-            onOpenCreateLead={() => setCreateModalOpen(true)}
+            onOpenAddRep={() => setAddRepModalOpen(true)}
             onReassignRep={handleReassignRep}
           />
 
@@ -471,6 +477,16 @@ export default function App() {
             onCreated={() => {
               fetchLeads()
               fetchStats()
+            }}
+          />
+
+          <AddSalesRepModal
+            isOpen={addRepModalOpen}
+            onClose={() => setAddRepModalOpen(false)}
+            onCreated={(createdRep) => {
+              fetchReps()
+              setToastMessage(`Added sales rep ${createdRep.name} (${createdRep.email}).`)
+              window.setTimeout(() => setToastMessage(''), 3500)
             }}
           />
         </>
@@ -539,6 +555,16 @@ export default function App() {
           fetchCalls()
         }}
       />
+
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-[#111827] px-4 py-2.5 text-xs font-medium text-emerald-300 shadow-2xl animate-slideInUp"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </SidebarLayout>
   )
 }
