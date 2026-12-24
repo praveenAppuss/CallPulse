@@ -27,11 +27,16 @@ export default {
           '0%': { transform: 'translateX(100%)' },
           '100%': { transform: 'translateX(0)' },
         },
+        slideInLeft: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
       },
       animation: {
         slideInUp: 'slideInUp 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
         fadeIn: 'fadeIn 0.2s ease-out',
         slideInRight: 'slideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
+        slideInLeft: 'slideInLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
       },
     },
   },
