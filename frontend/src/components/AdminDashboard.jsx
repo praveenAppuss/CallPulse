@@ -1,4 +1,4 @@
-import { Plus, ShieldCheck, Users } from 'lucide-react'
+import { ShieldCheck, UserPlus, Users } from 'lucide-react'
 import CallActivityFeed from './CallActivityFeed.jsx'
 import KpiGrid from './KpiGrid.jsx'
 import LeadsTable from './LeadsTable.jsx'
@@ -39,7 +39,7 @@ export default function AdminDashboard({
   onSearchChange,
   onRefresh,
   onSelectLead,
-  onOpenCreateLead,
+  onOpenAddRep,
   onReassignRep,
 }) {
   if (activeTab === 'leads') {
@@ -88,9 +88,19 @@ export default function AdminDashboard({
               </p>
             </div>
           </div>
-          <span className="rounded-full border border-[#1E293B] bg-[#090D16] px-3 py-1 text-xs text-slate-300 tabular-nums">
-            {reps.filter((r) => r.availability === 'available').length} / {reps.length} Available
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-full border border-[#1E293B] bg-[#090D16] px-3 py-1 text-xs text-slate-300 tabular-nums">
+              {reps.filter((r) => r.availability === 'available').length} / {reps.length} Available
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAddRep}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#1E293B] bg-[#090D16] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-indigo-500/50 hover:bg-indigo-500/10 hover:text-indigo-200 transition shrink-0"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>Add Sales Rep</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -179,11 +189,11 @@ export default function AdminDashboard({
           </div>
           <button
             type="button"
-            onClick={onOpenCreateLead}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-[0_0_20px_rgba(99,102,241,0.22)] shrink-0"
+            onClick={onOpenAddRep}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#1E293B] bg-[#090D16] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-indigo-500/50 hover:bg-indigo-500/10 hover:text-indigo-200 transition shrink-0"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Create Lead</span>
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Add Sales Rep</span>
           </button>
         </div>
 
