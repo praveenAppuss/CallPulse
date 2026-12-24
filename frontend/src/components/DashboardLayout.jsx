@@ -77,6 +77,7 @@ export default function DashboardLayout({
   wsStatus,
   stats,
   lastLatencyMs,
+  headerControls = null,
   onLogout,
   children,
 }) {
@@ -133,7 +134,8 @@ export default function DashboardLayout({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {headerControls}
             <WsStatusPill status={wsStatus} />
 
             <div className="hidden sm:flex items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#111827] px-3 py-1.5">
