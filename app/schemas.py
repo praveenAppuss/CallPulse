@@ -39,7 +39,7 @@ class CallLogResponse(CallLogBase):
 class LeadBase(BaseModel):
     """Shared fields for leads/enquiries."""
 
-    phone_number: str = Field(..., min_length=10, max_length=20)
+    phone_number: str = Field(..., min_length=8, max_length=24)
     name: str = Field(..., min_length=1, max_length=120)
     location: str | None = Field(default=None, max_length=120)
     father_name: str | None = Field(default=None, max_length=120)
@@ -58,6 +58,7 @@ class LeadUpdate(BaseModel):
     """Partial update payload for an existing lead."""
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone_number: str | None = Field(default=None, min_length=8, max_length=24)
     location: str | None = Field(default=None, max_length=120)
     father_name: str | None = Field(default=None, max_length=120)
     mother_name: str | None = Field(default=None, max_length=120)
@@ -95,7 +96,7 @@ class LookupResponse(BaseModel):
 class IncomingCallPayload(BaseModel):
     """Webhook or simulator payload representing an incoming call event."""
 
-    phone_number: str = Field(..., min_length=10, max_length=20)
+    phone_number: str = Field(..., min_length=8, max_length=24)
     handled_by: str = Field(default="Unassigned", min_length=1, max_length=120)
     direction: CallDirection = "incoming"
     status: str = Field(default="ringing", min_length=1, max_length=32)

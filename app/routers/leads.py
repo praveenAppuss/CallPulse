@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import CallLog, Lead
 from app.schemas import CallLogCreate, LeadCreate, LeadUpdate
 from app.services.lookup import serialize_call_log
-from app.utils.phone import normalize_indian_phone
+from app.utils.phone import normalize_phone
 from app.websocket import manager
 
 router = APIRouter(prefix="/api", tags=["leads"])
@@ -225,10 +225,10 @@ def get_dashboard_stats(
 
 
 @router.post("/leads", status_code=status.HTTP_201_CREATED)
-def create_lead(payload: LeadCreate, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Create a new lead with normalized Indian phone number."""
+async def create_lead(payload: LeadCreate, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Create a new lead with normalized E.164 phone number and broadcast LEAD_UPDATED."""
     try:
-        normalized_phone = normalize_indian_phone(payload.phone_number)
+        normalized_phone = normalize_phone(payload.phone_number)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
@@ -256,7 +256,7 @@ def create_lead(payload: LeadCreate, db: Session = Depends(get_db)) -> dict[str,
     db.commit()
     db.refresh(lead)
 
-    return {
+    serialized = {
         "id": lead.id,
         "phone_number": lead.phone_number,
         "name": lead.name,
@@ -272,6 +272,8 @@ def create_lead(payload: LeadCreate, db: Session = Depends(get_db)) -> dict[str,
         "outgoing_count": 0,
         "total_calls": 0,
     }
+    await manager.broadcast({"event": "LEAD_UPDATED", "action": "created", "lead": serialized})
+    return serialized
 
 
 @router.post("/calls", status_code=status.HTTP_201_CREATED)
@@ -317,6 +319,24 @@ async def update_lead(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
+    if "phone_number" in update_data and update_data["phone_number"] is not None:
+        try:
+            normalized_phone = normalize_phone(update_data["phone_number"])
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+        conflict = db.execute(
+            select(Lead).where(Lead.phone_number == normalized_phone, Lead.id != lead.id)
+        ).scalar_one_or_none()
+        if conflict is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Another lead already uses {normalized_phone}.",
+            )
+        update_data["phone_number"] = normalized_phone
+
     for field, value in update_data.items():
         if isinstance(value, str):
             setattr(lead, field, value.strip())
@@ -355,7 +375,7 @@ async def update_lead(
         "total_calls": int(counts.total_calls or 0),
     }
 
-    await manager.broadcast({"event": "LEAD_UPDATED", "lead": serialized})
+    await manager.broadcast({"event": "LEAD_UPDATED", "action": "updated", "lead": serialized})
     return serialized
 
 

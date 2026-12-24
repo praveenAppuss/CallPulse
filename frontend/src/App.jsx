@@ -530,7 +530,14 @@ export default function App() {
 
       <LeadDetailDrawer
         leadId={selectedLeadId}
+        isAdmin={isAdmin}
+        reps={reps}
         onClose={() => setSelectedLeadId(null)}
+        onLeadUpdated={() => {
+          fetchLeads()
+          fetchStats()
+          fetchCalls()
+        }}
       />
     </SidebarLayout>
   )
