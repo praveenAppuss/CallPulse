@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -37,6 +37,35 @@ class CallLog(Base):
     duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
+    routed_to: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True,
+        comment="Sales rep currently targeted by routing",
+    )
+    original_rep: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True,
+        comment="Initially assigned sales rep before any fallback",
+    )
+    is_fallback: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+        comment="Whether this call was routed to a fallback rep",
+    )
+    outcome: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="completed",
+        server_default="completed",
+        comment="Call outcome: ringing, answered, rejected, missed, or completed",
+    )
+    rejected_by: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Comma-separated list of rep names who rejected this call",
+    )
     called_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

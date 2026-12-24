@@ -19,6 +19,10 @@ def serialize_call_log(call: CallLog) -> dict[str, Any]:
         "duration_sec": call.duration_sec,
         "summary": call.summary,
         "status": call.status,
+        "routed_to": call.routed_to,
+        "original_rep": call.original_rep,
+        "is_fallback": bool(call.is_fallback),
+        "outcome": call.outcome,
         "called_at": call.called_at.isoformat() if call.called_at else None,
     }
 
