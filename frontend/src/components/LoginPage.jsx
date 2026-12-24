@@ -1,32 +1,66 @@
 import { useState } from 'react'
-import { ArrowRight, Loader2, PhoneCall, ShieldCheck, UserRound } from 'lucide-react'
+import { ArrowRight, KeyRound, Loader2, PhoneCall, ShieldCheck, UserRound } from 'lucide-react'
 import FlowingWaves from './FlowingWaves.jsx'
 import { apiRequest } from '../lib/config.js'
 
+const DEMO_ACCOUNTS = [
+  {
+    key: 'admin',
+    label: 'Continue as Admin',
+    sublabel: 'Praveen MP',
+    email: 'admin@callpulse.demo',
+    password: 'admin123',
+    icon: ShieldCheck,
+  },
+  {
+    key: 'ananya',
+    label: 'Sales Rep — Ananya',
+    sublabel: 'ananya@callpulse.demo',
+    email: 'ananya@callpulse.demo',
+    password: 'rep123',
+    icon: UserRound,
+  },
+  {
+    key: 'sneha',
+    label: 'Sales Rep — Sneha',
+    sublabel: 'sneha@callpulse.demo',
+    email: 'sneha@callpulse.demo',
+    password: 'rep123',
+    icon: UserRound,
+  },
+  {
+    key: 'karthik',
+    label: 'Sales Rep — Karthik',
+    sublabel: 'karthik@callpulse.demo',
+    email: 'karthik@callpulse.demo',
+    password: 'rep123',
+    icon: UserRound,
+  },
+]
+
 /**
- * Dark monochrome 50/50 split-screen LoginPage matching the Linear/Vercel aesthetic.
+ * Dark monochrome 50/50 split-screen LoginPage wired to strict POST /api/auth/login validation.
  */
 export default function LoginPage({ onLoginSuccess }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [loadingMode, setLoadingMode] = useState(null) // 'form' | 'rep' | 'admin' | null
+  const [loadingMode, setLoadingMode] = useState(null)
   const [error, setError] = useState('')
 
-  const performDemoLogin = async ({ name, emailValue, role, mode }) => {
+  const performLogin = async ({ emailValue, passwordValue, mode }) => {
     setError('')
     setLoadingMode(mode)
     try {
-      const data = await apiRequest('/api/auth/demo-login', {
+      const data = await apiRequest('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({
-          name,
           email: emailValue,
-          role,
+          password: passwordValue,
         }),
       })
       onLoginSuccess(data)
     } catch (err) {
-      setError(err.message || 'Unable to sign in. Ensure the CallPulse API is running.')
+      setError(err.message || 'Invalid email or password.')
     } finally {
       setLoadingMode(null)
     }
@@ -35,13 +69,13 @@ export default function LoginPage({ onLoginSuccess }) {
   const handleFormSubmit = (event) => {
     event.preventDefault()
     const cleanEmail = email.trim()
-    if (!cleanEmail) {
-      setError('Please enter your work email to continue.')
+    if (!cleanEmail || !password) {
+      setError('Please enter both your email address and password.')
       return
     }
-    performDemoLogin({
+    performLogin({
       emailValue: cleanEmail,
-      role: 'Sales Rep',
+      passwordValue: password,
       mode: 'form',
     })
   }
@@ -55,7 +89,6 @@ export default function LoginPage({ onLoginSuccess }) {
       >
         <FlowingWaves />
 
-        {/* Brand Mark */}
         <div className="relative z-10 flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-zinc-900/90 border border-white/10 flex items-center justify-center shadow-lg">
             <PhoneCall className="h-4 w-4 text-white" />
@@ -68,7 +101,6 @@ export default function LoginPage({ onLoginSuccess }) {
           </div>
         </div>
 
-        {/* Bottom-left Editorial Quote */}
         <div className="relative z-10 max-w-lg pb-2">
           <blockquote className="text-[28px] xl:text-[32px] font-medium leading-[1.24] tracking-[-0.025em] text-white">
             “Know every caller before you say hello. Turn incoming calls into instant context.”
@@ -80,17 +112,16 @@ export default function LoginPage({ onLoginSuccess }) {
       </section>
 
       {/* Right Panel: Obsidian Sign-In Card */}
-      <section className="relative flex flex-col items-center justify-center bg-[#09090B] px-6 py-12 sm:px-12">
-        {/* Mobile Brand Header */}
-        <div className="lg:hidden mb-10 flex items-center gap-2.5">
+      <section className="relative flex flex-col items-center justify-center bg-[#09090B] px-6 py-10 sm:px-12">
+        <div className="lg:hidden mb-8 flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-[#27272A] flex items-center justify-center">
             <PhoneCall className="h-4 w-4 text-white" />
           </div>
           <span className="text-base font-semibold tracking-tight text-white">CallPulse</span>
         </div>
 
-        <div className="w-full max-w-[380px]">
-          <div className="text-center mb-8">
+        <div className="w-full max-w-[400px]">
+          <div className="text-center mb-7">
             <h1 className="text-3xl font-semibold tracking-[-0.03em] text-white">Welcome Back</h1>
             <p className="mt-2 text-sm text-zinc-400">
               Sign in to continue to your dashboard.
@@ -109,7 +140,7 @@ export default function LoginPage({ onLoginSuccess }) {
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                placeholder="ananya.menon@callpulse.demo"
+                placeholder="admin@callpulse.demo"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400/30 transition"
@@ -127,7 +158,7 @@ export default function LoginPage({ onLoginSuccess }) {
                 id="login-password"
                 type="password"
                 autoComplete="current-password"
-                placeholder="••••••••••"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-lg bg-[#18181B] border border-[#27272A] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400/30 transition"
@@ -157,7 +188,7 @@ export default function LoginPage({ onLoginSuccess }) {
           </form>
 
           {/* Divider */}
-          <div className="relative my-7">
+          <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-white/[0.08]" />
             </div>
@@ -167,61 +198,57 @@ export default function LoginPage({ onLoginSuccess }) {
           </div>
 
           {/* One-click Demo Buttons */}
-          <div className="grid grid-cols-1 gap-2.5">
-            <button
-              type="button"
-              disabled={loadingMode !== null}
-              onClick={() =>
-                performDemoLogin({
-                  name: 'Ananya Menon',
-                  emailValue: 'ananya.menon@callpulse.demo',
-                  role: 'Sales Rep',
-                  mode: 'rep',
-                })
-              }
-              className="group w-full flex items-center justify-between rounded-lg bg-[#18181B] border border-[#27272A] px-4 py-2.5 text-sm text-zinc-200 hover:border-zinc-500/80 hover:bg-[#1f1f23] hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] transition disabled:opacity-60"
-            >
-              <span className="flex items-center gap-2.5">
-                <UserRound className="h-4 w-4 text-zinc-400 group-hover:text-white transition" />
-                <span>Continue as Sales Rep</span>
-              </span>
-              {loadingMode === 'rep' ? (
-                <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-              ) : (
-                <span className="text-[11px] font-medium text-zinc-500 group-hover:text-zinc-300">
-                  Ananya Menon
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              disabled={loadingMode !== null}
-              onClick={() =>
-                performDemoLogin({
-                  name: 'Praveen MP',
-                  emailValue: 'admin@callpulse.demo',
-                  role: 'Admin',
-                  mode: 'admin',
-                })
-              }
-              className="group w-full flex items-center justify-between rounded-lg bg-[#18181B] border border-[#27272A] px-4 py-2.5 text-sm text-zinc-200 hover:border-zinc-500/80 hover:bg-[#1f1f23] hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] transition disabled:opacity-60"
-            >
-              <span className="flex items-center gap-2.5">
-                <ShieldCheck className="h-4 w-4 text-zinc-400 group-hover:text-white transition" />
-                <span>Continue as Admin</span>
-              </span>
-              {loadingMode === 'admin' ? (
-                <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-              ) : (
-                <span className="text-[11px] font-medium text-zinc-500 group-hover:text-zinc-300">
-                  Full Access
-                </span>
-              )}
-            </button>
+          <div className="grid grid-cols-1 gap-2">
+            {DEMO_ACCOUNTS.map((acct) => {
+              const Icon = acct.icon
+              return (
+                <button
+                  key={acct.key}
+                  type="button"
+                  disabled={loadingMode !== null}
+                  onClick={() =>
+                    performLogin({
+                      emailValue: acct.email,
+                      passwordValue: acct.password,
+                      mode: acct.key,
+                    })
+                  }
+                  className="group w-full flex items-center justify-between rounded-lg bg-[#18181B] border border-[#27272A] px-3.5 py-2 text-xs text-zinc-200 hover:border-zinc-500/80 hover:bg-[#1f1f23] hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] transition disabled:opacity-60"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-3.5 w-3.5 text-zinc-400 group-hover:text-white transition" />
+                    <span className="font-medium">{acct.label}</span>
+                  </span>
+                  {loadingMode === acct.key ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+                  ) : (
+                    <span className="text-[11px] text-zinc-500 group-hover:text-zinc-300 font-mono">
+                      {acct.sublabel}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
 
-          <p className="mt-8 text-center text-xs text-zinc-600">
+          {/* Subtle Credentials Hint */}
+          <div className="mt-4 rounded-lg border border-white/[0.06] bg-[#121215] px-3.5 py-2.5 text-[11px] text-zinc-500">
+            <div className="flex items-center gap-1.5 text-zinc-400 font-medium mb-1">
+              <KeyRound className="h-3 w-3" />
+              <span>Demo Credentials</span>
+            </div>
+            <p className="font-mono text-[10px] leading-relaxed">
+              Admin: <span className="text-zinc-300">admin@callpulse.demo</span> /{' '}
+              <span className="text-zinc-300">admin123</span>
+              <br />
+              Reps: <span className="text-zinc-300">ananya@</span> ·{' '}
+              <span className="text-zinc-300">sneha@</span> ·{' '}
+              <span className="text-zinc-300">karthik@callpulse.demo</span> /{' '}
+              <span className="text-zinc-300">rep123</span>
+            </p>
+          </div>
+
+          <p className="mt-6 text-center text-xs text-zinc-600">
             FastAPI • PostgreSQL • WebSockets • React
           </p>
         </div>
