@@ -95,7 +95,15 @@ async def create_user(
     db.commit()
     db.refresh(user)
 
-    return serialize_user(user)
+    serialized = serialize_user(user)
+    await manager.broadcast(
+        {
+            "event": "USERS_UPDATED",
+            "action": "created",
+            "user": serialized,
+        }
+    )
+    return serialized
 
 
 @router.patch("/{user_id}/availability")

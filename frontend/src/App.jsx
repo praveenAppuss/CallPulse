@@ -290,6 +290,8 @@ export default function App() {
             fetchCalls()
             fetchStats()
             fetchLeads()
+          } else if (payload?.event === 'USERS_UPDATED') {
+            fetchReps()
           } else if (payload?.event === 'USER_AVAILABILITY_UPDATED') {
             fetchReps()
             if (payload.user?.id === session.user_id) {
