@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import CallLog, Lead
-from app.schemas import CallLogCreate, LeadCreate
+from app.schemas import CallLogCreate, LeadCreate, LeadUpdate
 from app.services.lookup import serialize_call_log
 from app.utils.phone import normalize_indian_phone
 from app.websocket import manager
@@ -268,3 +268,96 @@ def create_call_log(payload: CallLogCreate, db: Session = Depends(get_db)) -> di
     db.refresh(call_log)
 
     return serialize_call_log(call_log)
+
+
+@router.patch("/leads/{lead_id}")
+async def update_lead(
+    lead_id: int,
+    payload: LeadUpdate,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Partially update a lead (used by Admin to edit details or reassign reps)."""
+    lead = db.execute(select(Lead).where(Lead.id == lead_id)).scalar_one_or_none()
+    if lead is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Lead {lead_id} not found.",
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        if isinstance(value, str):
+            setattr(lead, field, value.strip())
+        else:
+            setattr(lead, field, value)
+
+    db.commit()
+    db.refresh(lead)
+
+    counts = db.execute(
+        select(
+            func.coalesce(
+                func.sum(case((CallLog.direction == "incoming", 1), else_=0)), 0
+            ).label("incoming_count"),
+            func.coalesce(
+                func.sum(case((CallLog.direction == "outgoing", 1), else_=0)), 0
+            ).label("outgoing_count"),
+            func.count(CallLog.id).label("total_calls"),
+        ).where(CallLog.lead_id == lead.id)
+    ).one()
+
+    serialized = {
+        "id": lead.id,
+        "phone_number": lead.phone_number,
+        "name": lead.name,
+        "location": lead.location,
+        "father_name": lead.father_name,
+        "mother_name": lead.mother_name,
+        "pipeline": lead.pipeline,
+        "pipeline_notes": lead.pipeline_notes,
+        "assigned_rep": lead.assigned_rep,
+        "status": lead.status,
+        "created_at": lead.created_at.isoformat() if lead.created_at else None,
+        "incoming_count": int(counts.incoming_count or 0),
+        "outgoing_count": int(counts.outgoing_count or 0),
+        "total_calls": int(counts.total_calls or 0),
+    }
+
+    await manager.broadcast({"event": "LEAD_UPDATED", "lead": serialized})
+    return serialized
+
+
+@router.get("/calls")
+def list_recent_calls(
+    rep: str | None = Query(default=None, description="Filter by sales rep name"),
+    limit: int = Query(default=30, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return recent call activity feed enriched with lead metadata."""
+    stmt = (
+        select(CallLog, Lead)
+        .join(Lead, CallLog.lead_id == Lead.id)
+        .order_by(CallLog.called_at.desc(), CallLog.id.desc())
+        .limit(limit)
+    )
+    if rep and rep.strip():
+        clean_rep = rep.strip()
+        stmt = stmt.where(
+            or_(
+                CallLog.handled_by.ilike(clean_rep),
+                CallLog.routed_to.ilike(clean_rep),
+                CallLog.original_rep.ilike(clean_rep),
+            )
+        )
+
+    rows = db.execute(stmt).all()
+    items = []
+    for call, lead in rows:
+        entry = serialize_call_log(call)
+        entry["lead_name"] = lead.name
+        entry["lead_phone"] = lead.phone_number
+        entry["lead_pipeline"] = lead.pipeline
+        entry["lead_location"] = lead.location
+        items.append(entry)
+
+    return {"total": len(items), "items": items}
