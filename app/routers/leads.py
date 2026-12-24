@@ -151,9 +151,30 @@ def get_lead_detail(lead_id: int, db: Session = Depends(get_db)) -> dict[str, An
 
 
 @router.get("/stats")
-def get_dashboard_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Return aggregate dashboard KPIs for leads, calls, pipelines, and live WS clients."""
-    total_leads = int(db.execute(select(func.count(Lead.id))).scalar_one())
+def get_dashboard_stats(
+    assigned_rep: str | None = Query(default=None, description="Scope metrics to this sales rep"),
+    role: str | None = Query(default=None, description="Viewer role: admin or rep"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return dashboard KPIs globally (admin) or strictly scoped to a sales rep."""
+    is_rep_scoped = (role or "").strip().lower() == "rep" and bool(
+        assigned_rep and assigned_rep.strip()
+    )
+    rep_name = assigned_rep.strip() if is_rep_scoped else None
+
+    lead_filters = []
+    call_filters = []
+
+    if rep_name:
+        lead_filters.append(Lead.assigned_rep.ilike(rep_name))
+        call_filters.append(
+            or_(
+                CallLog.handled_by.ilike(rep_name),
+                CallLog.routed_to.ilike(rep_name),
+            )
+        )
+
+    total_leads = int(db.execute(select(func.count(Lead.id)).where(*lead_filters)).scalar_one())
 
     call_totals = db.execute(
         select(
@@ -164,27 +185,38 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
             func.coalesce(
                 func.sum(case((CallLog.direction == "outgoing", 1), else_=0)), 0
             ).label("outgoing_calls"),
+            func.coalesce(
+                func.sum(case((CallLog.is_fallback.is_(True), 1), else_=0)), 0
+            ).label("fallback_calls"),
             func.coalesce(func.avg(CallLog.duration_sec), 0).label("avg_duration_sec"),
-        )
+        ).where(*call_filters)
     ).one()
 
     pipeline_rows = db.execute(
         select(Lead.pipeline, func.count(Lead.id).label("count"))
+        .where(*lead_filters)
         .group_by(Lead.pipeline)
         .order_by(func.count(Lead.id).desc())
     ).all()
 
     status_rows = db.execute(
         select(Lead.status, func.count(Lead.id).label("count"))
+        .where(*lead_filters)
         .group_by(Lead.status)
         .order_by(func.count(Lead.id).desc())
     ).all()
 
+    total_call_count = int(call_totals.total_calls or 0)
+
     return {
+        "scope": "rep" if is_rep_scoped else "admin",
+        "assigned_rep": rep_name,
         "total_leads": total_leads,
-        "total_calls": int(call_totals.total_calls or 0),
+        "total_calls": total_call_count,
+        "total_call_logs": total_call_count,
         "incoming_calls": int(call_totals.incoming_calls or 0),
         "outgoing_calls": int(call_totals.outgoing_calls or 0),
+        "fallback_calls": int(call_totals.fallback_calls or 0),
         "avg_duration_sec": round(float(call_totals.avg_duration_sec or 0), 1),
         "by_pipeline": {row.pipeline: int(row.count) for row in pipeline_rows},
         "by_status": {row.status: int(row.count) for row in status_rows},
