@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import CallLog, User
 from app.schemas import IncomingCallPayload
 from app.services.lookup import lookup_lead_by_phone, serialize_call_log
-from app.utils.phone import normalize_indian_phone
+from app.utils.phone import normalize_phone
 from app.websocket import manager
 
 router = APIRouter(prefix="/api", tags=["webhook"])
@@ -67,7 +67,7 @@ async def handle_incoming_call(
     total_start = time.perf_counter()
 
     try:
-        normalized_phone = normalize_indian_phone(payload.phone_number)
+        normalized_phone = normalize_phone(payload.phone_number)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
