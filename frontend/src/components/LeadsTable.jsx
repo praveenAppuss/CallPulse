@@ -19,16 +19,18 @@ export default function LeadsTable({
   onSearchChange,
   onRefresh,
   onSelectLead,
+  repOptions = null,
+  onReassignRep = null,
+  title = 'Lead Directory & Call Counts',
+  subtitle = 'Click any lead to inspect parent details, pipeline notes, and full call timeline.',
 }) {
   return (
     <section className="rounded-2xl border border-[#1E293B] bg-[#111827] overflow-hidden">
       {/* Toolbar */}
       <div className="flex flex-col gap-4 border-b border-[#1E293B] p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-white">Lead Directory & Call Counts</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Click any lead to inspect parent details, pipeline notes, and full call timeline.
-          </p>
+          <h2 className="text-sm font-semibold text-white">{title}</h2>
+          <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -142,8 +144,32 @@ export default function LeadsTable({
                       </span>
                     </td>
 
-                    <td className="px-4 py-3.5 text-xs text-slate-300">
-                      {lead.assigned_rep || 'Unassigned'}
+                    <td
+                      className="px-4 py-3.5 text-xs text-slate-300"
+                      onClick={(e) => {
+                        if (repOptions && onReassignRep) e.stopPropagation()
+                      }}
+                    >
+                      {repOptions && onReassignRep ? (
+                        <select
+                          value={lead.assigned_rep || ''}
+                          onChange={(e) => onReassignRep(lead.id, e.target.value)}
+                          className="rounded-md border border-[#1E293B] bg-[#090D16] px-2 py-1 text-xs text-slate-200 focus:border-indigo-500/60 focus:outline-none"
+                        >
+                          <option value="">Unassigned</option>
+                          {lead.assigned_rep &&
+                            !repOptions.some((r) => r.name === lead.assigned_rep) && (
+                              <option value={lead.assigned_rep}>{lead.assigned_rep}</option>
+                            )}
+                          {repOptions.map((rep) => (
+                            <option key={rep.id} value={rep.name}>
+                              {rep.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        lead.assigned_rep || 'Unassigned'
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5">
