@@ -3,6 +3,7 @@
 from app.database import Base, engine
 from app.models.call_log import CallLog
 from app.models.lead import Lead
+from app.models.user import User
 
 
 def init_db() -> None:
@@ -10,4 +11,4 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
 
 
-__all__ = ["Base", "Lead", "CallLog", "init_db"]
+__all__ = ["Base", "Lead", "CallLog", "User", "init_db"]

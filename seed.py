@@ -10,8 +10,40 @@ Usage:
 from datetime import datetime, timedelta, timezone
 
 from app.database import SessionLocal
-from app.models import CallLog, Lead, init_db
+from app.models import CallLog, Lead, User, init_db
 from app.utils.phone import normalize_indian_phone
+from app.utils.security import hash_password
+
+SEED_USERS: list[dict] = [
+    {
+        "name": "Praveen MP",
+        "email": "admin@callpulse.demo",
+        "password": "admin123",
+        "role": "admin",
+        "availability": "available",
+    },
+    {
+        "name": "Ananya Menon",
+        "email": "ananya@callpulse.demo",
+        "password": "rep123",
+        "role": "rep",
+        "availability": "available",
+    },
+    {
+        "name": "Sneha Raj",
+        "email": "sneha@callpulse.demo",
+        "password": "rep123",
+        "role": "rep",
+        "availability": "available",
+    },
+    {
+        "name": "Karthik Varma",
+        "email": "karthik@callpulse.demo",
+        "password": "rep123",
+        "role": "rep",
+        "availability": "available",
+    },
+]
 
 SEED_LEADS: list[dict] = [
     # --- Webinar (7 leads) ---
@@ -391,8 +423,26 @@ def seed_database() -> None:
     """Create tables (if missing) and seed leads and call logs idempotently."""
     init_db()
     now = datetime.now(timezone.utc)
+    users_created = 0
     leads_created = 0
     calls_created = 0
+
+    with SessionLocal() as db:
+        for user_entry in SEED_USERS:
+            existing_user = db.query(User).filter(User.email == user_entry["email"]).first()
+            if existing_user is not None:
+                continue
+            db.add(
+                User(
+                    name=user_entry["name"],
+                    email=user_entry["email"],
+                    password_hash=hash_password(user_entry["password"]),
+                    role=user_entry["role"],
+                    availability=user_entry["availability"],
+                )
+            )
+            users_created += 1
+        db.commit()
 
     with SessionLocal() as db:
         for idx, entry in enumerate(SEED_LEADS):
@@ -434,7 +484,10 @@ def seed_database() -> None:
 
         db.commit()
 
-    print(f"Seed complete: {leads_created} leads added, {calls_created} call logs added.")
+    print(
+        f"Seed complete: {users_created} users added, "
+        f"{leads_created} leads added, {calls_created} call logs added."
+    )
 
 
 if __name__ == "__main__":
